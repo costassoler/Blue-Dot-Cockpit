@@ -7,7 +7,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.AsyncTask;
 import android.os.Bundle;
-import android.support.v7.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatActivity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.WebView;
@@ -141,7 +141,6 @@ public class Activity2 extends AppCompatActivity implements SensorEventListener 
         );*/
 
 
-        start = findViewById(com.bluedot.modelctrackpad.R.id.start);
 
 
         WebView webView = findViewById(com.bluedot.modelctrackpad.R.id.WebView2);
@@ -330,7 +329,7 @@ public class Activity2 extends AppCompatActivity implements SensorEventListener 
 
     public static String makeButtonCommands(){
 
-        
+
         if (Servo.isChecked()){
 
             float atot2 = (az2*az2)+(ax2*ax2)+(ay2*ay2);

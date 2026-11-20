@@ -3,7 +3,7 @@ package com.bluedot.modelctrackpad;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import android.support.v4.app.ActivityCompat;
+import androidx.core.app.ActivityCompat;
 
 /**
  * Created by SHAJIB on 7/20/2017.

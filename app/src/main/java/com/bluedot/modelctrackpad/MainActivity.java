@@ -19,10 +19,10 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.WorkSource;
 import android.provider.Settings;
-import android.support.annotation.NonNull;
-//import android.support.design.widget.Snackbar;
-import android.support.v4.app.ActivityCompat;
-import android.support.v7.app.AppCompatActivity;
+import androidx.annotation.NonNull;
+//import com.google.android.material.snackbar.Snackbar;
+import androidx.core.app.ActivityCompat;
+import androidx.appcompat.app.AppCompatActivity;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.SparseIntArray;
@@ -291,7 +291,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
         Result = Thrust+","+String.valueOf(tilt);
 
-        return Result+"MA";
+        return Result;
     }
     @Override
     public void onSensorChanged(SensorEvent event){
