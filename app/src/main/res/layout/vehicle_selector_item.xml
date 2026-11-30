@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The selected vehicle's name, styled like the old "M O D E L  C" title. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/text1"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:letterSpacing="0.6"
+    android:singleLine="true"
+    android:textColor="@android:color/white"
+    android:textSize="14sp" />

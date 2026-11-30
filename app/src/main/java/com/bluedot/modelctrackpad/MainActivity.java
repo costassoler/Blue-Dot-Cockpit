@@ -3,6 +3,7 @@ package com.bluedot.modelctrackpad;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -19,6 +20,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.WorkSource;
 import android.provider.Settings;
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 //import com.google.android.material.snackbar.Snackbar;
 import androidx.core.app.ActivityCompat;
@@ -31,9 +33,12 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.ImageView;
+import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -42,6 +47,7 @@ import android.widget.ToggleButton;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.UnknownHostException;
 
@@ -50,8 +56,6 @@ import java.net.UnknownHostException;
 public class MainActivity extends AppCompatActivity implements SensorEventListener {
     private Sensor mySensor;
     private SensorManager SM;
-    public static String wifiModuleIp = "raspberrypi";//"192.168.8.196";
-    public static int MotorPort = 21567;
     public static float fx = 0;
     public static float fy = 0;
     public static String CMD = "0,0,0";
@@ -89,13 +93,22 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     public static String Result;
     public static Switch start;
     public static Switch CamStart;
+    // Copies of the switch states, safe to read from the background thread that sends commands.
+    private static volatile boolean armed = false;
+    private static volatile boolean camTracking = false;
     public static String Thrust;
     public String[] readings;
     WebView webView;
     ImageView image;
     ImageView imagev;
+    ImageView verticalBar;
+    ImageView joystick;
 
     public static String Transmit = "GO";
+    Button noviceButton;
+    // A command that can't connect within this time is dropped, so an unreachable
+    // vehicle can't build up a queue of stale commands.
+    private static final int CONNECT_TIMEOUT_MS = 1000;
 
 
 
@@ -124,6 +137,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         requestWindowFeature(Window.FEATURE_NO_TITLE); //i think tells the phone youre gonna do stuff without the title
         getSupportActionBar().hide(); //hides the title bar
         setContentView(com.bluedot.modelctrackpad.R.layout.activity_main);
+        Vehicle.load(this);
 
 
         //**RECORDING**//
@@ -159,7 +173,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
 
         webView = findViewById(com.bluedot.modelctrackpad.R.id.WebView);
-        webView.loadUrl("http://raspberrypi:8000/stream.mjpg");
+        webView.loadUrl(Vehicle.current().videoUrl());
         webView.getSettings().setUseWideViewPort(true);
         webView.getSettings().setLoadWithOverviewMode(true);
         //webView.getSettings().getDisplayZoomControls();
@@ -167,7 +181,9 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         webView.getSettings().setBuiltInZoomControls(true);
         //webView.setVerticalScrollBarEnabled(true);
         //TOGGLE USED TO BE HERE
-        webView.setWebViewClient(new WebViewClient());
+        // Dark gray instead of white when there's no video, so the controls stay visible.
+        webView.setBackgroundColor(Color.DKGRAY);
+        webView.setWebViewClient(new VideoWebViewClient());
 
 
 
@@ -191,16 +207,41 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         SM.registerListener(this, mySensor, SensorManager.SENSOR_DELAY_NORMAL);
 
         start = findViewById(com.bluedot.modelctrackpad.R.id.switch1);
+        armed = start.isChecked();
+        start.setOnCheckedChangeListener((button, isChecked) -> armed = isChecked);
+        camTracking = CamStart.isChecked();
+        CamStart.setOnCheckedChangeListener((button, isChecked) -> camTracking = isChecked);
         addTouchListener();
 
-        //Switching to novice mode:
-        Button novice = findViewById(com.bluedot.modelctrackpad.R.id.NoviceButton);
-        novice.setOnClickListener(new View.OnClickListener() {
+        // Back (button or gesture): stop any recording in progress, then leave.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
-            public void onClick(View v) {
-                openActivity2();
+            public void handleOnBackPressed() {
+                if (isRecording) {
+                    mMediaRecorder.stop();
+                    mMediaRecorder.reset();
+                    Log.v(TAG, "Stopping Recording");
+                    stopScreenSharing();
+                }
+                finish();
             }
         });
+
+        // Switching to novice mode, or for the dog, opening its SETUP page:
+        noviceButton = findViewById(com.bluedot.modelctrackpad.R.id.NoviceButton);
+        noviceButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (Vehicle.current().hasSetupPage()) {
+                    openSetup();
+                } else {
+                    openActivity2();
+                }
+            }
+        });
+        updateNoviceButton();
+
+        setUpVehicleSelector();
 
 
 
@@ -208,6 +249,78 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
     }
 
+
+    private void setUpVehicleSelector() {
+        Spinner selector = findViewById(com.bluedot.modelctrackpad.R.id.VehicleSelector);
+        ArrayAdapter<Vehicle> adapter = new ArrayAdapter<>(
+                this, com.bluedot.modelctrackpad.R.layout.vehicle_selector_item, Vehicle.ALL);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        selector.setAdapter(adapter);
+        selector.setSelection(Vehicle.ALL.indexOf(Vehicle.current()), false);
+        selector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                Vehicle selected = Vehicle.ALL.get(position);
+                Vehicle previous = Vehicle.current();
+                if (selected == previous) {
+                    return;
+                }
+                // Disarm so the new vehicle doesn't start moving, and stop the old one
+                // so it doesn't keep running on its last command.
+                start.setChecked(false);
+                sendStopCommand(previous);
+                // Center the vertical slider so a dog height setting doesn't become
+                // vertical thrust on the next vehicle.
+                zeta = 0;
+                if (verticalBar != null) verticalBar.setTranslationY(0);
+                Vehicle.select(MainActivity.this, selected);
+                webView.loadUrl(selected.videoUrl());
+                updateNoviceButton();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+    }
+
+    /**
+     * Sends a zero-thrust command to {@code vehicle}. Runs on the same serial executor as
+     * {@link Socket_AsyncTask}, so it is sent after any command already queued for that vehicle.
+     * A vehicle whose vertical slider stays put (the dog's body height) keeps its slider value.
+     */
+    private static void sendStopCommand(final Vehicle vehicle) {
+        final long vertical = vehicle.verticalSliderStays() ? Math.round(zeta * 100) : 0;
+        final String command = "0,0," + Math.max(-100, Math.min(100, vertical)) + "," + tilt;
+        AsyncTask.SERIAL_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                try (Socket socket = new Socket()) {
+                    socket.connect(new InetSocketAddress(vehicle.host, vehicle.controlPort), CONNECT_TIMEOUT_MS);
+                    DataOutputStream out = new DataOutputStream(socket.getOutputStream());
+                    out.writeBytes(command);
+                } catch (IOException e) {
+                    Log.w(TAG, "Could not send stop command to " + vehicle.name, e);
+                }
+            }
+        });
+    }
+
+    /** The dog has a SETUP page in place of button control. */
+    private void updateNoviceButton() {
+        noviceButton.setText(Vehicle.current().hasSetupPage() ? "SETUP" : "BUTTON CONTROL");
+    }
+
+    /**
+     * Opens the dog's SETUP page. Disarms and stops the dog first, and pauses joystick
+     * commands until the page closes (it sets {@link #Transmit} back to "GO").
+     */
+    public void openSetup() {
+        start.setChecked(false);
+        sendStopCommand(Vehicle.current());
+        Transmit = "ABORT";
+        startActivity(new Intent(this, SetupActivity.class));
+    }
 
     public void openActivity2(){
         Intent intent = new Intent(this, Activity2.class);
@@ -224,7 +337,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
     public static String makeCommands() {
 
-        if (CamStart.isChecked()){
+        if (camTracking){
             atot = (az*az)+(ax*ax)+(ay*ay);
             tilt =  Math.round(Math.acos((az/Math.sqrt(atot)))*180/3.14)+35;
 
@@ -333,6 +446,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     public void addTouchListener() {
         image = findViewById(com.bluedot.modelctrackpad.R.id.imageView);
         imagev = findViewById(com.bluedot.modelctrackpad.R.id.VertPad);
+        verticalBar = findViewById(com.bluedot.modelctrackpad.R.id.VerticalBar);
+        joystick = findViewById(com.bluedot.modelctrackpad.R.id.Joystick);
         //unifying the droids:
 
 
@@ -347,10 +462,24 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
                 fx = (event.getX()-(Width/2))/(Width/2);
                 fy = 0;
                 fy = ((Height/2)-event.getY())/(Height/2);
+
+                // Move the joystick to follow the finger, keeping its center within the trackpad.
+                float maxOffsetX = Width / 2f;
+                float maxOffsetY = Height / 2f;
+                float offsetX = event.getX() - Width / 2f;
+                float offsetY = event.getY() - Height / 2f;
+                joystick.setTranslationX(Math.max(-maxOffsetX, Math.min(maxOffsetX, offsetX)));
+                joystick.setTranslationY(Math.max(-maxOffsetY, Math.min(maxOffsetY, offsetY)));
+
                 switch (event.getActionMasked()){
                     case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        // Finger lifted (or gesture interrupted): stop thrust and
+                        // return the joystick to its default position.
                         fx=0;
                         fy=0;
+                        joystick.setTranslationX(0);
+                        joystick.setTranslationY(0);
 
                 }
 
@@ -373,9 +502,22 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
                 int VHeight = imagev.getHeight();
 
                 zeta = ((VHeight/2)-event.getY())/(VHeight/2);
+
+                // Slide the bar vertically to follow the finger, keeping it within the pad.
+                float maxOffset = (VHeight - verticalBar.getHeight()) / 2f;
+                float offset = event.getY() - VHeight / 2f;
+                verticalBar.setTranslationY(Math.max(-maxOffset, Math.min(maxOffset, offset)));
+
                 switch (event.getActionMasked()){
                     case MotionEvent.ACTION_UP:
-                        zeta=0;
+                    case MotionEvent.ACTION_CANCEL:
+                        // Finger lifted (or gesture interrupted): stop vertical thrust
+                        // and return the bar to its default position. The dog's slider
+                        // (body height) stays where it was left instead.
+                        if (!Vehicle.current().verticalSliderStays()) {
+                            zeta=0;
+                            verticalBar.setTranslationY(0);
+                        }
 
                 }
 
@@ -400,13 +542,20 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         Socket socket;
         @Override
         protected Void doInBackground(Void... params){
+            // Paused while another page (button control, SETUP) is open: nothing would be
+            // sent, and connecting anyway queues up attempts that delay later commands.
+            if ("ABORT".equals(Transmit)) {
+                return null;
+            }
             try{
-                InetAddress inetAddress = InetAddress.getByName(com.bluedot.modelctrackpad.MainActivity.wifiModuleIp);
-                socket = new Socket(inetAddress, com.bluedot.modelctrackpad.MainActivity.MotorPort);
+                Vehicle vehicle = Vehicle.current();
+                InetAddress inetAddress = InetAddress.getByName(vehicle.host);
+                socket = new Socket();
+                socket.connect(new InetSocketAddress(inetAddress, vehicle.controlPort), CONNECT_TIMEOUT_MS);
                 DataOutputStream dataOutputStream = new DataOutputStream(socket.getOutputStream());
 
 
-                if (start.isChecked() & Transmit=="GO"){
+                if (armed & Transmit=="GO"){
                     dataOutputStream.writeBytes(makeCommands());
                     //dataOutputStream.write(TestInt);
                     dataOutputStream.close();
@@ -516,6 +665,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQUEST_CODE) {
             Log.e(TAG, "Unknown request code: " + requestCode);
             return;
@@ -537,6 +687,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String permissions[], @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         switch (requestCode) {
             case REQUEST_PERMISSION_KEY:
             {
@@ -575,24 +726,5 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     public void onDestroy() {
         super.onDestroy();
         destroyMediaProjection();
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (isRecording) {
-            new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    mMediaRecorder.stop();
-                    mMediaRecorder.reset();
-                    Log.v(TAG, "Stopping Recording");
-                    stopScreenSharing();
-                    finish();
-                }
-            };
-        } else {
-            finish();
-        }
-
     }
 }

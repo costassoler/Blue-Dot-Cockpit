@@ -11,3 +11,13 @@
 /build
 /captures
 .externalNativeBuild
+
+# Gradle user-home data (downloaded by Gradle/Android Studio; regenerated automatically)
+/caches/
+/wrapper/dists/
+/daemon/
+/native/
+/kotlin-profile/
+/android/
+/notifications/
+.kotlin/

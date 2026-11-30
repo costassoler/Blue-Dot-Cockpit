@@ -18,6 +18,11 @@
             android:label="@string/title_activity_2"
             android:theme="@style/AppTheme.NoActionBar"></activity>
         <activity
+            android:name=".SetupActivity"
+            android:label="Setup"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:windowSoftInputMode="adjustPan" />
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="Blue Dot">

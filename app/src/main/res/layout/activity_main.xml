@@ -29,6 +29,16 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:srcCompat="@drawable/trackpad" />
 
+    <ImageView
+        android:id="@+id/Joystick"
+        android:layout_width="134dp"
+        android:layout_height="108dp"
+        app:layout_constraintBottom_toBottomOf="@+id/imageView"
+        app:layout_constraintEnd_toEndOf="@+id/imageView"
+        app:layout_constraintStart_toStartOf="@+id/imageView"
+        app:layout_constraintTop_toTopOf="@+id/imageView"
+        app:srcCompat="@drawable/joystick" />
+
     <Switch
         android:id="@+id/CamSwitch"
         android:layout_width="wrap_content"
@@ -56,16 +66,17 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <TextView
-        android:id="@+id/Title"
-        android:layout_width="98dp"
-        android:layout_height="19dp"
+    <!-- Selects the vehicle to control; shows the selected vehicle's name. -->
+    <Spinner
+        android:id="@+id/VehicleSelector"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:layout_marginLeft="8dp"
         android:layout_marginEnd="8dp"
         android:layout_marginRight="8dp"
-        android:text="M O D E L      C"
-        android:textColor="@android:color/white"
+        android:backgroundTint="@android:color/white"
+        android:spinnerMode="dropdown"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -80,6 +91,17 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:srcCompat="@drawable/vertmotor" />
+
+    <ImageView
+        android:id="@+id/VerticalBar"
+        android:layout_width="100dp"
+        android:layout_height="43dp"
+        android:layout_marginStart="8dp"
+        app:layout_constraintBottom_toBottomOf="@+id/VertPad"
+        app:layout_constraintEnd_toEndOf="@+id/VertPad"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@+id/VertPad"
+        app:srcCompat="@drawable/verticalbar" />
 
     <ImageView
         android:id="@+id/LeftPropIcon"
@@ -121,7 +143,7 @@
         android:layout_marginTop="40dp"
         android:gravity="center"
         android:text="--"
-        android:textColor="@color/colorPrimaryDark"
+        android:textColor="@android:color/white"
         android:textSize="7sp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -135,7 +157,7 @@
         android:layout_marginTop="40dp"
         android:gravity="center"
         android:text="--"
-        android:textColor="@color/colorPrimaryDark"
+        android:textColor="@android:color/white"
         android:textSize="7sp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -177,7 +199,7 @@
         android:layout_marginTop="40dp"
         android:gravity="center"
         android:text="--"
-        android:textColor="@color/colorPrimaryDark"
+        android:textColor="@android:color/white"
         android:textSize="7sp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />

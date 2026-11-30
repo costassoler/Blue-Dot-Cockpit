@@ -1,6 +1,7 @@
 package com.bluedot.modelctrackpad;
 
 import android.content.Intent;
+import android.graphics.Color;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -26,7 +27,6 @@ import java.net.UnknownHostException;
 public class Activity2 extends AppCompatActivity implements SensorEventListener {
     private Sensor mySensor;
     private SensorManager SM;
-    public static String wifiModuleIp = "raspberrypi";
     public static int Ub=0;
     public static int Db=0;
     public static int Fb=0;
@@ -45,9 +45,10 @@ public class Activity2 extends AppCompatActivity implements SensorEventListener 
 
     public static String Transmit2 = "GO";
     public static Switch Servo;
+    // Copy of the Servo switch state, safe to read from the background thread that sends commands.
+    private static volatile boolean servoTracking = false;
 
 
-    public static int MotorPort = 21567;
     static String ServoArm;
 
 
@@ -56,8 +57,11 @@ public class Activity2 extends AppCompatActivity implements SensorEventListener 
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(com.bluedot.modelctrackpad.R.layout.activity_2);
+        Vehicle.load(this);
         Button Cockpit = findViewById(com.bluedot.modelctrackpad.R.id.Cockpit);
         Servo = findViewById(com.bluedot.modelctrackpad.R.id.Servo2);
+        servoTracking = Servo.isChecked();
+        Servo.setOnCheckedChangeListener((button, isChecked) -> servoTracking = isChecked);
 
         addTouchListener();
         Cockpit.setOnClickListener(new View.OnClickListener() {
@@ -144,7 +148,7 @@ public class Activity2 extends AppCompatActivity implements SensorEventListener 
 
 
         WebView webView = findViewById(com.bluedot.modelctrackpad.R.id.WebView2);
-        webView.loadUrl("http://raspberrypi:8000/stream.mjpg");
+        webView.loadUrl(Vehicle.current().videoUrl());
         webView.getSettings().setUseWideViewPort(true);
         webView.getSettings().setLoadWithOverviewMode(true);
         //webView.getSettings().getDisplayZoomControls();
@@ -152,7 +156,9 @@ public class Activity2 extends AppCompatActivity implements SensorEventListener 
         webView.getSettings().setBuiltInZoomControls(true);
         //webView.setVerticalScrollBarEnabled(true);
         //TOGGLE USED TO BE HERE
-        webView.setWebViewClient(new WebViewClient());
+        // Dark gray instead of white when there's no video, so the controls stay visible.
+        webView.setBackgroundColor(Color.DKGRAY);
+        webView.setWebViewClient(new VideoWebViewClient());
 
         SM = (SensorManager) getSystemService(SENSOR_SERVICE);
 
@@ -330,7 +336,7 @@ public class Activity2 extends AppCompatActivity implements SensorEventListener 
     public static String makeButtonCommands(){
 
 
-        if (Servo.isChecked()){
+        if (servoTracking){
 
             float atot2 = (az2*az2)+(ax2*ax2)+(ay2*ay2);
             C =  String.valueOf(Math.round(Math.acos((az2/Math.sqrt(atot2)))*180/3.14)+35);
@@ -391,8 +397,9 @@ public class Activity2 extends AppCompatActivity implements SensorEventListener 
         @Override
         protected Void doInBackground(Void... params){
             try{
-                InetAddress inetAddress = InetAddress.getByName(com.bluedot.modelctrackpad.MainActivity.wifiModuleIp);
-                socket = new Socket(inetAddress, com.bluedot.modelctrackpad.Activity2.MotorPort);
+                Vehicle vehicle = Vehicle.current();
+                InetAddress inetAddress = InetAddress.getByName(vehicle.host);
+                socket = new Socket(inetAddress, vehicle.controlPort);
                 DataOutputStream dataOutputStream = new DataOutputStream(socket.getOutputStream());
                 if (Transmit2=="GO"){
                     dataOutputStream.writeBytes(makeButtonCommands());
